@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pont-y-Pair Modern 3D Scene</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #5fb4ee;
+}
+body {
+  background: linear-gradient(180deg, #4b9fe1 0%, #8ec8f6 55%, #d9f2ff 100%);
+  transition: background 0.6s ease;
+}
+body.dusk {
+  background: linear-gradient(180deg, #1b1a44 0%, #58356b 45%, #e88463 100%);
+}
+canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+header {
+  position: fixed;
+  left: 20px;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  pointer-events: none;
+  z-index: 10;
+}
+h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(26px, 5vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 4px 16px rgba(15, 25, 38, 0.45);
+  line-height: 1.05;
+}
+h1 small {
+  display: block;
+  font-size: 0.4em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.9;
+  margin-top: 4px;
+}
+nav {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  padding: 8px 12px;
+  background: rgba(20, 28, 38, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  z-index: 10;
+}
+button {
+  font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #18222f;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.2s ease, color 0.2s ease;
+}
+button:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+button:active {
+  transform: translateY(1px);
+}
+button.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #3b82f6;
+}
+#dusk {
+  background: #1e293b;
+  color: #f8fafc;
+}
+body.dusk #dusk {
+  background: #f59e0b;
+  color: #111827;
+}
+.hint {
+  position: fixed;
+  right: 20px;
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(8px);
+  padding: 6px 12px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .hint { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pont-y-Pair<small>Betws-y-Coed &bull; Wales</small></h1>
+</header>
+<div class="hint">Drag to orbit &bull; Scroll/Pinch to zoom</div>
+<nav>
+  <button data-v="0" class="active">A5 Road</button>
+  <button data-v="1">The Inn</button>
+  <button data-v="2">Stone Bridge</button>
+  <button data-v="3">River Llugwy</button>
+  <button id="dusk">Dusk Mode</button>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T = THREE;
+const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputEncoding = T.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+const scene = new T.Scene();
+const dayFogColor = new T.Color(0xbbe2fa);
+const duskFogColor = new T.Color(0x4a325c);
+scene.fog = new T.FogExp2(dayFogColor.getHex(), 0.0085);
+
+const camera = new T.PerspectiveCamera(38, 1, 0.5, 450);
+
+// Lighting Rig
+const hemiLight = new T.HemisphereLight(0xd9f0ff, 0x4d5e36, 0.85);
+scene.add(hemiLight);
+
+const sunLight = new T.DirectionalLight(0xfff3dc, 1.25);
+sunLight.position.set(28, 44, 24);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.02;
+Object.assign(sunLight.shadow.camera, {
+  left: -45,
+  right: 45,
+  top: 45,
+  bottom: -45,
+  near: 5,
+  far: 140
+});
+scene.add(sunLight);
+
+// Subtle fill light for softer shadows
+const fillLight = new T.DirectionalLight(0x9ec5ff, 0.3);
+fillLight.position.set(-25, 18, -20);
+scene.add(fillLight);
+
+// Deterministic PRNG
+let seed = 7;
+const rnd = (a = 0, b = 1) => {
+  seed = (seed * 16807) % 2147483647;
+  return a + (b - a) * (seed / 2147483647);
+};
+const pick = arr => arr[Math.floor(rnd(0, arr.length))];
+
+// Procedural PBR Texture Generator
+function createPBRMaps(type, baseHex, repeatX = 1, repeatY = 1) {
+  const size = 256;
+  const colorCanvas = document.createElement('canvas');
+  const bumpCanvas = document.createElement('canvas');
+  colorCanvas.width = bumpCanvas.width = size;
+  colorCanvas.height = bumpCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d');
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const baseColor = new T.Color(baseHex);
+  const r = Math.floor(baseColor.r * 255);
+  const g = Math.floor(baseColor.g * 255);
+  const b = Math.floor(baseColor.b * 255);
+
+  cCtx.fillStyle = `rgb(${r},${g},${b})`;
+  cCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128,128,128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  if (type === 'stone') {
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const w = 10 + Math.random() * 26;
+      const h = 6 + Math.random() * 14;
+      const delta = (Math.random() - 0.5) * 44;
+      cCtx.fillStyle = `rgb(${Math.min(255, Math.max(0, r + delta))},${Math.min(255, Math.max(0, g + delta))},${Math.min(255, Math.max(0, b + delta))})`;
+      cCtx.fillRect(x, y, w, h);
+      cCtx.strokeStyle = 'rgba(25,28,32,0.45)';
+      cCtx.lineWidth = 1.5;
+      cCtx.strokeRect(x, y, w, h);
+
+      const bumpVal = Math.floor(140 + delta * 1.6);
+      bCtx.fillStyle = `rgb(${bumpVal},${bumpVal},${bumpVal})`;
+      bCtx.fillRect(x, y, w, h);
+      bCtx.strokeStyle = 'rgb(50,50,50)';
+      bCtx.strokeRect(x, y, w, h);
+    }
+  } else if (type === 'slate') {
+    for (let y = 0; y < size; y += 16) {
+      for (let x = 0; x < size; x += 24) {
+        const offset = (y / 16) % 2 === 0 ? 0 : 12;
+        const delta = (Math.random() - 0.5) * 24;
+        cCtx.fillStyle = `rgb(${r + delta},${g + delta},${b + delta})`;
+        cCtx.fillRect((x + offset) % size, y, 23, 15);
+        bCtx.fillStyle = `rgb(${130 + delta * 2},${130 + delta * 2},${130 + delta * 2})`;
+        bCtx.fillRect((x + offset) % size, y, 23, 14);
+        bCtx.fillStyle = 'rgb(70,70,70)';
+        bCtx.fillRect((x + offset) % size, y + 14, 24, 2);
+      }
+    }
+  } else if (type === 'grass' || type === 'asphalt') {
+    const count = type === 'grass' ? 4500 : 6000;
+    const spread = type === 'grass' ? 32 : 20;
+    for (let i = 0; i < count; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const delta = (Math.random() - 0.5) * spread;
+      cCtx.fillStyle = `rgb(${Math.min(255, Math.max(0, r + delta))},${Math.min(255, Math.max(0, g + delta))},${Math.min(255, Math.max(0, b + delta))})`;
+      cCtx.fillRect(x, y, 2, 2);
+      const bVal = 128 + delta * 3;
+      bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      bCtx.fillRect(x, y, 2, 2);
+    }
+  }
+
+  const map = new T.CanvasTexture(colorCanvas);
+  const bumpMap = new T.CanvasTexture(bumpCanvas);
+  map.encoding = T.sRGBEncoding;
+  [map, bumpMap].forEach(tex => {
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  });
+  return { map, bumpMap };
+}
+
+const stoneTex = createPBRMaps('stone', 0x6c717a, 3, 2);
+const slateTex = createPBRMaps('slate', 0x434c59, 4, 4);
+const grassTex = createPBRMaps('grass', 0x5d9c3c, 12, 12);
+const asphaltTex = createPBRMaps('asphalt', 0x4b5058, 16, 2);
+
+const mats = {};
+const M = (color, opts = {}) => {
+  const key = color + JSON.stringify(opts);
+  if (!mats[key]) {
+    mats[key] = new T.MeshStandardMaterial({
+      color,
+      roughness: opts.roughness !== undefined ? opts.roughness : 0.82,
+      metalness: opts.metalness !== undefined ? opts.metalness : 0.05,
+      map: opts.map || null,
+      bumpMap: opts.bumpMap || null,
+      bumpScale: opts.bumpScale || 0.05
+    });
+  }
+  return mats[key];
+};
+
+const stoneWallMat = M(0x7c818a, { map: stoneTex.map, bumpMap: stoneTex.bumpMap, bumpScale: 0.09, roughness: 0.88 });
+const warmStoneMat = M(0x8e867d, { map: stoneTex.map, bumpMap: stoneTex.bumpMap, bumpScale: 0.08, roughness: 0.88 });
+const slateRoofMat = M(0x47505f, { map: slateTex.map, bumpMap: slateTex.bumpMap, bumpScale: 0.06, roughness: 0.72, metalness: 0.1 });
+const grassMat = M(0x63a640, { map: grassTex.map, bumpMap: grassTex.bumpMap, bumpScale: 0.06, roughness: 0.92 });
+const roadMat = M(0x525760, { map: asphaltTex.map, bumpMap: asphaltTex.bumpMap, bumpScale: 0.04, roughness: 0.85 });
+
+function add(geo, mat, x, y, z, parent = scene) {
+  const mesh = new T.Mesh(geo, typeof mat === 'object' ? mat : M(mat));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+const box = (w, h, d, m, x, y, z, p) => add(new T.BoxGeometry(w, h, d), m, x, y, z, p);
+const stonePalette = [0x6d727b, 0x858a92, 0x5b6069, 0x9a958c];
+
+// Reflective glass with warm interior glow for dusk
+const glassMat = new T.MeshStandardMaterial({
+  color: 0x8bc8e8,
+  roughness: 0.12,
+  metalness: 0.65,
+  emissive: 0xffaa33,
+  emissiveIntensity: 0
+});
+
+const win = (x, y, z, p, w = 0.8, h = 1.2) => {
+  box(w + 0.25, h + 0.25, 0.16, 0xf4efe2, x, y, z, p);
+  add(new T.BoxGeometry(w, h, 0.2), glassMat, x, y, z + 0.02, p);
+  box(w, 0.08, 0.24, 0xf4efe2, x, y, z + 0.02, p);
+  box(0.07, h, 0.24, 0xf4efe2, x, y, z + 0.02, p);
+};
+
+function sign(text, w, h, bg, fg, x, y, z, p) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = Math.round(512 * h / w);
+  const g = c.getContext('2d');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = fg;
+  g.lineWidth = 8;
+  g.strokeRect(8, 8, c.width - 16, c.height - 16);
+  g.fillStyle = fg;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let s = c.height * 0.65;
+  do {
+    g.font = `700 ${s}px Georgia, serif`;
+    s -= 2;
+  } while (g.measureText(text).width > 465);
+  g.fillText(text, 256, c.height / 2);
+  const tex = new T.CanvasTexture(c);
+  tex.encoding = T.sRGBEncoding;
+  add(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: tex, roughness: 0.5 }), x, y, z, p);
+}
+
+function stones(w, h, z, n, p) {
+  for (let i = 0; i < n; i++) {
+    box(rnd(0.4, 0.9), rnd(0.22, 0.4), 0.12, pick(stonePalette), rnd(-w / 2 + 0.5, w / 2 - 0.5), rnd(0.3, h - 0.3), z, p);
+  }
+}
+
+function wing(w, h, d, x, z, p, wallMat = stoneWallMat) {
+  box(w, h, d, wallMat, x, h / 2, z, p);
+  const s = new T.Shape();
+  s.moveTo(-w / 2, 0);
+  s.lineTo(w / 2, 0);
+  s.lineTo(0, w * 0.65);
+  const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+  add(g, wallMat, x, h, z - d / 2, p);
+  const L = Math.hypot(w / 2, w * 0.65) + 0.35;
+  const a = Math.atan2(w * 0.65, w / 2);
+  [-1, 1].forEach(k => {
+    box(L, 0.22, d + 0.5, slateRoofMat, x + k * w / 4, h + w * 0.325 + 0.1, z, p).rotation.z = -k * a;
+    box(L, 0.24, 0.12, 0x252b38, x + k * w / 4, h + w * 0.325 + 0.12, z + d / 2 + 0.3, p).rotation.z = -k * a;
+  });
+  box(0.65, 1.7, 0.65, stoneWallMat, x + w * 0.25, h + w * 0.5, z - d / 3, p);
+  box(0.8, 0.15, 0.8, 0x3b3f46, x + w * 0.25, h + w * 0.5 + 0.85, z - d / 3, p);
+}
+
+function group(x, z, ry = 0) {
+  const g = new T.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
+  scene.add(g);
+  return g;
+}
+
+// 1. THE PONT-Y-PAIR INN
+const inn = group(-4, -18, 0);
+stones(11, 6.4, 2.52, 90, inn);
+box(11, 6.4, 5, stoneWallMat, 0, 3.2, 0, inn);
+wing(4, 7, 6, -3.5, 0.3, inn, stoneWallMat);
+wing(4.4, 7.4, 6.2, 3.3, 0.4, inn, stoneWallMat);
+wing(3, 7.6, 5.4, -0.1, 0, inn, stoneWallMat);
+
+[-4.4, -2.6, 2.2, 3.4, 4.6].forEach(x => win(x, 4.6, 3.55, inn));
+[-3.5, -0.1, 3.3].forEach(x => win(x, 7.5, 3.55, inn, 0.7, 1));
+[-4.4, -2.6, 2.2, 4.6].forEach(x => win(x, 1.7, 3.55, inn));
+
+// Entrance & Balcony
+box(1.3, 2.4, 0.22, 0x2a1b14, 0, 1.2, 2.8, inn);
+box(3.8, 0.18, 1.2, 0x1d1f25, 0, 3.4, 3.2, inn);
+for (let x = -1.8; x <= 1.8; x += 0.3) box(0.07, 0.8, 0.07, 0x1d1f25, x, 3.85, 3.75, inn);
+box(3.8, 0.09, 0.1, 0x1d1f25, 0, 4.28, 3.75, inn);
+[-1.8, 1.8].forEach(x => box(0.14, 3.4, 0.14, 0x1d1f25, x, 1.7, 3.7, inn));
+sign('THE PONT-Y-PAIR INN', 4.2, 0.58, '#14181f', '#f2d27a', 3.4, 3.15, 3.72, inn);
+
+// Lush hanging flower baskets
+const flowerColors = [0xff4f81, 0xff9d2e, 0xffd93d, 0xe93b3b, 0xc084fc];
+function basket(x, y, z, p) {
+  for (let i = 0; i < 16; i++) {
+    add(
+      new T.SphereGeometry(rnd(0.13, 0.23), 10, 8),
+      i < 11 ? pick(flowerColors) : 0x3f8f36,
+      x + rnd(-0.45, 0.45),
+      y + rnd(-0.25, 0.2),
+      z + rnd(-0.15, 0.25),
+      p
+    );
+  }
+}
+[-4.4, -2.6, 2.2, 3.4, 4.6].forEach(x => {
+  basket(x, 2.7, 3.75, inn);
+  basket(x, 0.55, 3.75, inn);
+});
+
+// Bunting
+for (let i = 0; i < 14; i++) {
+  add(
+    new T.ConeGeometry(0.18, 0.35, 4),
+    [0xffffff, 0xd8373f, 0x2f9e5b][i % 3],
+    -3 + i * 0.46,
+    4.25 - Math.sin(i / 13 * Math.PI) * 0.3,
+    3.95,
+    inn
+  ).rotation.z = Math.PI;
+}
+
+// 2. FISH & CHIP SHOP
+const shop = group(7, -6.5, 0);
+box(5.6, 4.6, 4, warmStoneMat, 0, 2.3, 0, shop);
+stones(5.6, 4.6, 2.02, 45, shop);
+wing(4, 4.7, 4.3, -0.8, 0, shop, warmStoneMat);
+[-2, 0.4].forEach(x => win(x, 3.8, 2.2, shop, 0.65, 1));
+win(-1.9, 1.2, 2.2, shop, 0.7, 1.8);
+win(1.9, 1.4, 2.1, shop, 1.2, 1.3);
+sign('FISH & CHIPS', 3.4, 0.7, '#1f7a4d', '#fff', -0.8, 2.75, 2.25, shop);
+// Ice cream cone & parasol
+add(new T.ConeGeometry(0.35, 1.2, 16), 0xdba54a, 0.5, 0.9, 3, shop).rotation.x = Math.PI;
+[0.52, 0.38, 0.22].forEach((r, i) => add(new T.SphereGeometry(r, 16, 12), 0xfff8ea, 0.5, 1.65 + i * 0.38, 3, shop));
+add(new T.CylinderGeometry(0.07, 0.07, 3, 12), M(0xdddddd, { metalness: 0.7, roughness: 0.2 }), 2.4, 1.5, 3, shop);
+add(new T.ConeGeometry(1.7, 0.7, 16), 0xe5484d, 2.4, 3.2, 3, shop);
+
+// Delivery Van
+const van = group(-2, -13.2, 0);
+const vanPaint = M(0xffc21c, { roughness: 0.25, metalness: 0.3 });
+box(2.6, 1.7, 1.5, vanPaint, 0, 1.3, 0, van);
+box(1, 1.2, 1.5, vanPaint, 1.8, 1.05, 0, van);
+box(0.5, 0.5, 1.54, glassMat, 2.1, 1.3, 0, van);
+[-0.8, 1.7].forEach(x => [-0.75, 0.75].forEach(z => {
+  add(new T.CylinderGeometry(0.4, 0.4, 0.25, 18), M(0x1e2026, { roughness: 0.9 }), x, 0.4, z, van).rotation.x = Math.PI / 2;
+}));
+
+// 3. RIVERBANKS & STONE BRIDGE
+[[-26, 48], [33, 26]].forEach(([z, d]) => {
+  box(64, 7, d, warmStoneMat, 0, -3.55, z);
+  box(64, 0.32, d, grassMat, 0, -0.1, z);
+});
+box(5, 0.1, 14, roadMat, 0, 0.12, 26);
+
+// Multi-arch stone bridge
+const sh = new T.Shape();
+sh.moveTo(-6, 0.2);
+sh.lineTo(21, 0.2);
+sh.lineTo(21, -7);
+[[15.5, 3.2], [8, 3.4], [0.5, 3.2]].forEach(([c, r]) => {
+  sh.lineTo(c + r, -7);
+  sh.lineTo(c + r, -5);
+  sh.absarc(c, -5, r, 0, Math.PI, false);
+  sh.lineTo(c - r, -7);
+});
+sh.lineTo(-6, -7);
+
+const br = add(new T.ExtrudeGeometry(sh, { depth: 5, bevelEnabled: false, curveSegments: 24 }), stoneWallMat, 2.5, 0, 0);
+br.rotation.y = -Math.PI / 2;
+box(5, 0.1, 27, roadMat, 0, 0.27, 7.5);
+
+// Bridge parapets & arch voussoir stones
+[-2.4, 2.4].forEach(x => {
+  for (let z = -5; z < 21; z += 0.9) {
+    box(0.5, rnd(0.9, 1.05), 0.86, pick(stonePalette), x, 0.75, z);
+    box(0.6, 0.18, 0.88, 0x4f545c, x, 1.32, z);
+  }
+});
+[[15.5, 3.2], [8, 3.4], [0.5, 3.2]].forEach(([c, r]) => {
+  for (let i = 0; i <= 14; i++) {
+    const a = i / 14 * Math.PI;
+    box(0.16, 0.75, 0.42, pick(stonePalette), 2.57, -5 + Math.sin(a) * (r + 0.25), c + Math.cos(a) * (r + 0.25)).rotation.x = Math.atan2(Math.cos(a), Math.sin(a));
+  }
+});
+for (let i = 0; i < 80; i++) {
+  box(0.1, rnd(0.25, 0.45), rnd(0.5, 1.1), pick(stonePalette), 2.52, rnd(-1.3, -0.1), rnd(-5, 20));
+}
+
+// 4. RIVER LLUGWY (SMOOTH REFLECTIVE WATER & ORGANIC BOULDERS)
+const wg = new T.PlaneGeometry(64, 28, 72, 36);
+wg.rotateX(-Math.PI / 2);
+const waterMat = new T.MeshStandardMaterial({
+  color: 0x1e7d8a,
+  roughness: 0.14,
+  metalness: 0.35
+});
+const water = add(wg, waterMat, 0, -5, 7.5);
+water.castShadow = false;
+
+function rock(x, y, z, r) {
+  const g = new T.IcosahedronGeometry(r, 2);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+    const n = 1 + 0.16 * Math.sin(vx * 3.1 + z) * Math.cos(vy * 2.7 + x);
+    pos.setXYZ(i, vx * n, vy * n, vz * n);
+  }
+  g.computeVertexNormals();
+  const o = add(g, M(pick([0x8b8a86, 0xa29e96, 0x6f706f]), { roughness: 0.78 }), x, y, z);
+  o.scale.set(rnd(0.9, 1.6), rnd(0.55, 0.95), rnd(0.9, 1.4));
+  o.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3));
+}
+for (let i = 0; i < 75; i++) rock(rnd(-24, 26), -5 + rnd(-0.2, 0.4), rnd(-5, 20), rnd(0.35, 1.25));
+for (let i = 0; i < 42; i++) rock(rnd(-28, 28), -4, pick([-2.5, 19.5]) + rnd(-1, 1), rnd(1, 2.2));
+
+// Animated white-water foam
+const foam = [];
+const foamMat = new T.MeshStandardMaterial({ color: 0xf4fdff, roughness: 0.4, transparent: true, opacity: 0.85 });
+for (let i = 0; i < 110; i++) {
+  const f = add(new T.SphereGeometry(rnd(0.14, 0.32), 8, 6), foamMat, pick([6, 11, -9]) + rnd(-1.4, 1.4), -4.95, rnd(-2, 16));
+  f.scale.set(1.5, 0.35, 1.2);
+  f.userData = rnd(0, 6.28);
+  foam.push(f);
+}
+
+// 5. FORESTED HILLS & ORGANIC TREES
+function pine(x, y, z, s) {
+  add(new T.CylinderGeometry(0.14 * s, 0.22 * s, s, 8), 0x5c3e28, x, y + 0.5 * s, z);
+  const c = pick([0x1d6340, 0x267344, 0x164f38]);
+  for (let i = 0; i < 3; i++) {
+    add(new T.ConeGeometry((1.3 - i * 0.32) * s, 1.6 * s, 12), c, x, y + (1.4 + i * 0.85) * s, z);
+  }
+}
+
+function leafy(x, y, z, s) {
+  add(new T.CylinderGeometry(0.15 * s, 0.24 * s, 1.6 * s, 8), 0x5c3e28, x, y + 0.8 * s, z);
+  const c = pick([0x63a838, 0x7ebc42, 0x488f36]);
+  const crown = add(new T.SphereGeometry(1.25 * s, 14, 10), c, x, y + 2.3 * s, z);
+  crown.scale.set(1.1, 0.9, 1.05);
+  add(new T.SphereGeometry(0.85 * s, 12, 8), c, x + 0.5 * s, y + 2.0 * s, z + 0.3 * s);
+}
+
+const hill = new T.PlaneGeometry(80, 34, 24, 14);
+hill.rotateX(-0.62);
+add(hill, grassMat, 0, 8, -36);
+
+for (let i = 0; i < 230; i++) {
+  const k = rnd();
+  const x = rnd(-34, 34);
+  const y = k * 17 - 0.5;
+  const z = -23 - k * 20;
+  (rnd() < 0.65 ? pine : leafy)(x, y, z, rnd(0.8, 1.4));
+}
+[[-27, -6], [27, -5], [-14, 24], [-9, 28], [-20, -2], [19, -2]].forEach(([x, z]) => leafy(x, 0, z, rnd(0.9, 1.5)));
+
+// Soft volumetric clouds
+const clouds = [];
+const cloudMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true, opacity: 0.92 });
+[[-22, 23, -30], [8, 27, -36], [26, 20, -18]].forEach(p => {
+  const g = group(0, 0);
+  g.position.set(...p);
+  [[0, 0, 2.2], [2.1, -0.35, 1.5], [-2.1, -0.45, 1.4], [0.8, 0.5, 1.4]].forEach(([x, y, r]) => {
+    const puff = add(new T.SphereGeometry(r, 16, 12), cloudMat, x, y, 0, g);
+    puff.scale.set(1.3, 0.75, 1);
+    puff.castShadow = false;
+  });
+  clouds.push(g);
+});
+
+// 6. A5 ROAD & VILLAGE TERRACE
+box(66, 0.1, 5.6, roadMat, 0, 0.1, -11);
+for (let x = -31; x < 32; x += 3) box(1.4, 0.02, 0.12, 0xffffff, x, 0.16, -11);
+[-13.55, -13.3, -8.45, -8.7].forEach(z => box(66, 0.02, 0.09, 0xffc21c, 0, 0.16, z));
+[-14.5, -7.6].forEach(z => box(z < -10 ? 66 : 12, 0.2, 1.4, 0xa5a29c, z < -10 ? 0 : 16, 0.1, z));
+
+function house(x, w, h, c, name, rough) {
+  const g = group(x, -17);
+  const wMat = rough ? M(c, { map: stoneTex.map, bumpMap: stoneTex.bumpMap, bumpScale: 0.08 }) : M(c);
+  box(w, h, 4.6, wMat, 0, h / 2, 0, g);
+  if (rough) stones(w, h, 2.32, (w * h) | 0, g);
+  const r = box(w + 0.15, 0.2, 3.1, slateRoofMat, 0, h + 0.8, 1.2, g);
+  r.rotation.x = 0.6;
+  box(w + 0.15, 0.2, 3.1, slateRoofMat, 0, h + 0.8, -1.2, g).rotation.x = -0.6;
+  box(w, 1.1, 2.4, wMat, 0, h + 0.4, 0, g);
+  box(0.9, 1.5, 0.8, warmStoneMat, -w / 2 + 0.7, h + 1.8, 0, g);
+  [-w / 4, w / 4].forEach(i => win(i, h - 1.1, 2.38, g, 0.6, 1.1));
+  if (name) sign(name, w * 0.7, 0.5, '#b8312f', '#fff', 0, 2.5, 2.45, g);
+  return g;
+}
+
+const a = house(6, 4, 4.4, 0x8c877e, 'GLAN RAFON', 1);
+win(-1, 1.3, 2.38, a);
+box(0.9, 2, 0.15, 0x5a2f28, 0.9, 1, 2.35, a);
+
+const b = house(10.6, 5, 5.2, 0x9b9aa0, null, 0);
+[-1.5, 1.5].forEach(i => win(i, 1.3, 2.38, b));
+box(0.9, 2.1, 0.15, 0x2b2a33, 0, 1.05, 2.35, b);
+
+const c = house(16, 5.6, 5, 0x7d6a62, 'Segafredo', 1);
+win(0, 1.3, 2.38, c, 2.8, 1.6);
+[-2, 2].forEach(x => {
+  box(1.5, 0.7, 0.6, 0x9a6438, x, 0.45, 3.3, c);
+  box(1.4, 0.5, 0.5, 0x3f8a38, x, 1.05, 3.3, c);
+});
+
+const d = house(22.5, 7, 6.6, 0x77615c, 'ROHAN', 1);
+[-2, 0, 2].forEach(x => win(x, 1.2, 2.5, d, 1.5, 1.7));
+box(7.2, 0.2, 1.6, slateRoofMat, 0, 3.1, 2.9, d).rotation.x = 0.35;
+box(1.8, 2.4, 1, 0x6a5752, 1, 4.8, 2.5, d);
+win(1, 4.8, 3.05, d, 0.8, 1.4);
+add(new T.ConeGeometry(1.4, 1, 4), slateRoofMat, 1, 6.5, 2.5, d).rotation.y = 0.78;
+
+// Candy Hut
+const hut = group(13, -6);
+box(5.6, 2.4, 3, warmStoneMat, 0, 1.2, 0, hut);
+stones(5.6, 2.4, 1.52, 25, hut);
+box(6, 0.2, 2.2, slateRoofMat, 0, 2.9, 0.9, hut).rotation.x = 0.55;
+box(6, 0.2, 2.2, slateRoofMat, 0, 2.9, -0.9, hut).rotation.x = -0.55;
+box(6, 0.15, 0.15, 0x8fc63f, 0, 2.35, 1.85, hut);
+sign('The Candy Hut', 2.6, 0.7, '#f6f1e4', '#2c7a3f', 0, 2.75, 2.05, hut);
+[-1.6, 1.6].forEach(x => win(x, 1.2, -1.55, hut, 1.2, 1.3));
+for (let x = -2.8; x <= 2.8; x += 1.4) box(0.1, 1, 0.1, 0x8fc63f, x, 0.5, -2, hut);
+box(5.6, 0.1, 0.1, 0x8fc63f, 0, 0.95, -2, hut);
+
+const cs = group(9.9, -6.5, Math.PI / 2);
+sign('FISH & CHIPS', 3, 0.6, '#1f7a4d', '#fff', 0, 3.7, 0.05, cs);
+for (let x = 17; x < 31; x += 1.2) {
+  box(0.12, 1, 0.12, 0xffffff, x, 0.6, -6.6);
+  box(1.2, 0.08, 0.08, 0xffffff, x + 0.6, 1, -6.6);
+  box(1.2, 0.08, 0.08, 0xffffff, x + 0.6, 0.6, -6.6);
+}
+
+// Inn extra details
+[2.3, 3.3, 4.3].forEach(x => win(x, 5.9, 3.56, inn, 0.6, 0.5));
+sign('CROESO', 1.2, 0.35, '#14181f', '#f2d27a', 0, 2.65, 2.93, inn);
+sign('PONT-Y-PAIR', 1.6, 1.9, '#e9e2cc', '#1f4d3a', -6.2, 3.8, 3.7, inn);
+box(1.4, 0.1, 0.1, 0x1d1f25, -6, 4.85, 3.7, inn);
+
+for (let i = 0; i < 3; i++) {
+  const y = 2.6 + i * 1.8, z = 1.2 - i * 1.4;
+  box(1.2, 0.15, 2, 0x24262c, -6.1, y, z, inn);
+  box(0.08, 0.8, 2, 0x24262c, -6.7, y + 0.4, z, inn);
+  box(0.8, 0.12, 2.3, 0x24262c, -6.1, y - 0.9, z + 0.7, inn).rotation.x = 0.9;
+}
+box(3, 0.15, 4, 0x3a2f2a, -8.5, 2.8, 1, inn);
+[[-9.8, 2.8], [-7.2, 2.8], [-9.8, -0.8]].forEach(([x, z]) => box(0.18, 2.8, 0.18, 0x3a2f2a, x, 1.4, z, inn));
+[0, 2].forEach(z => {
+  box(1.6, 0.12, 0.8, 0xa8743f, -8.5, 0.9, z, inn);
+  [-0.7, 0.7].forEach(k => box(1.6, 0.1, 0.25, 0xa8743f, -8.5, 0.5, z + k, inn));
+});
+sign('GRILL & PIES', 1.1, 1.3, '#2a2320', '#fff', -7, 0.75, 3.9, inn);
+[6, 6.6, 7.2].forEach(x => add(new T.CylinderGeometry(0.27, 0.27, 0.75, 16), M(0xb9c0c8, { metalness: 0.8, roughness: 0.25 }), x, 0.5, 3, inn));
+add(new T.ConeGeometry(0.25, 0.8, 12), 0xff6a1f, 5.7, 0.45, 3.9, inn);
+
+// Station building with turret
+const st = group(-22, -6);
+box(7, 4.5, 4, warmStoneMat, 0, 2.2, 0, st);
+wing(3.5, 5, 4.4, -2, 0, st, warmStoneMat);
+box(2.2, 6.5, 2.2, 0x837d74, 1.8, 3.2, 0.4, st);
+add(new T.ConeGeometry(1.8, 3.2, 4), slateRoofMat, 1.8, 8, 0.4, st).rotation.y = 0.78;
+[-2, 0, 1.8].forEach(x => win(x, 2, 2.3, st));
+
+// Street lamps, metallic cars, pedestrians
+const lampBulbs = [];
+[[-12, -7.6], [5, -7.9], [19, -7.6]].forEach(([x, z]) => {
+  box(0.16, 5.4, 0.16, 0x20242c, x, 2.7, z);
+  box(0.12, 0.12, 0.9, 0x20242c, x, 5.4, z - 0.4);
+  add(new T.ConeGeometry(0.4, 0.35, 12), 0x20242c, x, 5.2, z - 0.85);
+  const bulb = add(new T.SphereGeometry(0.18, 12, 8), glassMat, x, 4.95, z - 0.85);
+  lampBulbs.push(bulb);
+});
+
+function car(x, z, c, h) {
+  const g = group(x, z);
+  const bodyMat = M(c, { roughness: 0.22, metalness: 0.45 });
+  box(3, 0.7, 1.5, bodyMat, 0, 0.75, 0, g);
+  box(1.8, h, 1.42, bodyMat, -0.3, 1.1 + h / 2, 0, g);
+  box(1.4, h * 0.6, 1.46, glassMat, -0.3, 1.15 + h / 2, 0, g);
+  [-1, 1].forEach(i => [-0.7, 0.7].forEach(k => {
+    add(new T.CylinderGeometry(0.36, 0.36, 0.25, 16), 0x1e2026, i, 0.38, k, g).rotation.x = Math.PI / 2;
+  }));
+}
+car(2.6, -13.2, 0x5a5f6b, 0.85);
+car(13, -10, 0x26304a, 0.55);
+
+for (let i = 0; i < 9; i++) {
+  const x = rnd(11, 29), z = i % 2 ? -7.4 : -14.6, y = 0.2;
+  box(0.34, 0.55, 0.22, 0x2b3a55, x, y + 0.3, z);
+  box(0.45, 0.65, 0.3, pick([0xe5484d, 0x8fb8d8, 0x6b8f5e, 0xf2c14e]), x, y + 0.9, z);
+  add(new T.SphereGeometry(0.2, 12, 10), 0xe0ac86, x, y + 1.43, z);
+}
+
+// Distant Snowdonia mountains
+[[-70, -30, 36, 28], [-62, 12, 28, 20], [-55, -62, 34, 26]].forEach(([x, z, r, h]) => {
+  const m = add(new T.ConeGeometry(r, h, 24), M(0x3a645a, { roughness: 0.95 }), x, h / 2 - 1, z);
+  m.castShadow = false;
+});
+
+// Camera Navigation & Smooth Transitions
+const views = [
+  [1.55, 1.4, 32, -2, 2, -11],
+  [0.08, 1.36, 27, -4, 4, -16],
+  [0.62, 1.24, 52, 0, 0, -4],
+  [1.25, 1.18, 36, 0, -2, 7]
+];
+let [th, ph, dist, tx, ty, tz] = views[0];
+let targetView = [...views[0]];
+let isTransitioning = false;
+const ptr = new Map();
+const cv = renderer.domElement;
+
+cv.onpointerdown = e => {
+  isTransitioning = false;
+  cv.setPointerCapture(e.pointerId);
+  ptr.set(e.pointerId, [e.clientX, e.clientY]);
+};
+cv.onpointerup = cv.onpointercancel = e => ptr.delete(e.pointerId);
+
+const span = () => {
+  const [a, b] = [...ptr.values()];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+};
+
+cv.onpointermove = e => {
+  const o = ptr.get(e.pointerId);
+  if (!o) return;
+  if (ptr.size > 1) {
+    const d = span();
+    ptr.set(e.pointerId, [e.clientX, e.clientY]);
+    dist *= d / (span() || d);
+  } else {
+    th -= (e.clientX - o[0]) * 0.006;
+    ph -= (e.clientY - o[1]) * 0.004;
+    ptr.set(e.pointerId, [e.clientX, e.clientY]);
+  }
+  th = Math.max(-1.7, Math.min(1.7, th));
+  ph = Math.max(0.65, Math.min(1.5, ph));
+  dist = Math.max(14, Math.min(75, dist));
+};
+
+cv.onwheel = e => {
+  isTransitioning = false;
+  dist = Math.max(14, Math.min(75, dist + e.deltaY * 0.03));
+};
+
+const viewBtns = document.querySelectorAll('[data-v]');
+viewBtns.forEach(btn => {
+  btn.onclick = () => {
+    viewBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    targetView = [...views[btn.dataset.v]];
+    isTransitioning = true;
+  };
+});
+
+document.getElementById('dusk').onclick = e => {
+  const isDusk = document.body.classList.toggle('dusk');
+  hemiLight.intensity = isDusk ? 0.38 : 0.85;
+  sunLight.intensity = isDusk ? 0.55 : 1.25;
+  sunLight.color.set(isDusk ? 0xff8c5a : 0xfff3dc);
+  scene.fog.color.copy(isDusk ? duskFogColor : dayFogColor);
+  glassMat.emissiveIntensity = isDusk ? 1.15 : 0;
+  e.target.textContent = isDusk ? 'Day Mode' : 'Dusk Mode';
+};
+
+function resize() {
+  const w = window.innerWidth;
+  const h = document.body.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 54 : 36;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const waterPos = wg.attributes.position;
+
+renderer.setAnimationLoop(ms => {
+  const t = reducedMotion ? 0 : ms / 1000;
+
+  if (isTransitioning) {
+    th += (targetView[0] - th) * 0.08;
+    ph += (targetView[1] - ph) * 0.08;
+    dist += (targetView[2] - dist) * 0.08;
+    tx += (targetView[3] - tx) * 0.08;
+    ty += (targetView[4] - ty) * 0.08;
+    tz += (targetView[5] - tz) * 0.08;
+    if (Math.abs(targetView[0] - th) < 0.002 && Math.abs(targetView[2] - dist) < 0.02) {
+      isTransitioning = false;
+    }
+  }
+
+  for (let i = 0; i < waterPos.count; i++) {
+    const x = waterPos.getX(i);
+    const z = waterPos.getZ(i);
+    waterPos.setY(i, Math.sin(x * 0.85 + t * 2.2) * 0.11 + Math.cos(z * 1.25 + t * 1.7) * 0.09);
+  }
+  waterPos.needsUpdate = true;
+  wg.computeVertexNormals();
+
+  foam.forEach(f => {
+    f.position.y = -4.92 + Math.sin(t * 4.5 + f.userData) * 0.08;
+    f.rotation.y = t * 0.6 + f.userData;
+  });
+
+  clouds.forEach((c, i) => {
+    if (!reducedMotion) {
+      c.position.x += 0.005 * (i + 1);
+      if (c.position.x > 45) c.position.x = -45;
+    }
+  });
+
+  camera.position.set(
+    tx + dist * Math.sin(ph) * Math.sin(th),
+    ty + dist * Math.cos(ph),
+    tz + dist * Math.sin(ph) * Math.cos(th)
+  );
+  camera.lookAt(tx, ty, tz);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
